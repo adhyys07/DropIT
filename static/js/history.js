@@ -1,14 +1,15 @@
+import { preferences } from './preferences.js';
 const KEY = 'dropit.history.v1';
 const MAX = 200;
 
 const read = () => {
-  try { return JSON.parse(localStorage.getItem(KEY) || '[]'); } catch { return []; }
+  try { return JSON.parse(preferences.getItem(KEY) || '[]'); } catch { return []; }
 };
 
 const write = (rows) => {
-  try { localStorage.setItem(KEY, JSON.stringify(rows.slice(0, MAX))); }
+  try { preferences.setItem(KEY, JSON.stringify(rows.slice(0, MAX))); }
   catch { /* quota: drop oldest half and retry once */
-    try { localStorage.setItem(KEY, JSON.stringify(rows.slice(0, Math.floor(MAX / 2)))); } catch {}
+    try { preferences.setItem(KEY, JSON.stringify(rows.slice(0, Math.floor(MAX / 2)))); } catch {}
   }
 };
 
@@ -34,7 +35,7 @@ export function record(entry) {
 }
 
 
-export function clear() { localStorage.removeItem(KEY); }
+export function clear() { preferences.removeItem(KEY); }
 export function remove(id) { write(read().filter((r) => r.id !== id)); }
 
 export function render(container) {

@@ -120,11 +120,21 @@
 
 <script src="https://cdn.jsdelivr.net/npm/qrious@4.0.2/dist/qrious.min.js"></script>
 <script type="module">
+import { initPreferences, preferences } from '/js/preferences.js';
+import { mountApp } from '/js/app-component.js';
+try {
+  await initPreferences();
+} catch (error) {
+  console.error('DropIT IndexedDB initialization failed', error);
+  document.body.textContent = 'DropIT could not open browser storage. Check that IndexedDB is enabled and reload.';
+  throw error;
+}
+const appRoot = mountApp();
 import { fmtBytes } from '/js/protocol.js';
 import { copyToClipboard } from '/js/extras.js';
 import { ResumableUpload } from '/js/uploader.js';
 
-const $ = (id) => document.getElementById(id);
+const $ = (id) => appRoot.getElementById(id) || document.getElementById(id);
 const ann = (m) => { $('ann').textContent = m; };
 const esc = (s) => String(s).replace(/[&<>"']/g,
   (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -141,17 +151,17 @@ function applyTheme(mode) {
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
   $('themeColor').setAttribute('content', dark ? '#020617' : '#F8FAFC');
   $('themeBtn').setAttribute('aria-label', `${THEME_LABEL[mode]}. Activate to change.`);
-  localStorage.setItem('dropit.theme', mode);
+  preferences.setItem('dropit.theme', mode);
 }
 (function () {
-  const saved = localStorage.getItem('dropit.theme');
+  const saved = preferences.getItem('dropit.theme');
   applyTheme(THEMES.includes(saved) ? saved : 'system');
 })();
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
-  if ((localStorage.getItem('dropit.theme') || 'system') === 'system') applyTheme('system');
+  if ((preferences.getItem('dropit.theme') || 'system') === 'system') applyTheme('system');
 });
 $('themeBtn').onclick = () => {
-  const cur = localStorage.getItem('dropit.theme') || 'system';
+  const cur = preferences.getItem('dropit.theme') || 'system';
   applyTheme(THEMES[(THEMES.indexOf(cur) + 1) % THEMES.length]);
 };
 
@@ -240,7 +250,7 @@ function oneShotUpload(started) {
       return showErr((data && data.error) || `Upload failed (HTTP ${status}).`);
     }
     showResult(data);
-    remember(data);
+    await remember(data);
     ann('Upload complete. Link ready.');
   };
   xhr.onerror = () => { finish(); showErr('Network error during upload.'); };
@@ -288,7 +298,7 @@ $('uploadBtn').onclick = async () => {
     };
     const data = await up.start();
     showResult(data);
-    remember(data);
+    await remember(data);
     ann('Upload complete. Link ready.');
   } catch (err) {
     showErr(err.message || 'Upload failed.');
@@ -334,7 +344,7 @@ $('delBtn').onclick = async () => {
       `/api/file/${current.id}?token=${encodeURIComponent(current.deleteToken)}`,
       { method: 'DELETE' });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    forget(current.id);
+    await forget(current.id);
     $('result').hidden = true;
     current = null;
     ann('File deleted.');
@@ -345,17 +355,15 @@ $('delBtn').onclick = async () => {
 
 /* ---------- your own uploads; the delete tokens live only here ---------- */
 const KEY = 'dropit.hosted.v1';
-const read = () => { try { return JSON.parse(localStorage.getItem(KEY) || '[]'); }
+const read = () => { try { return JSON.parse(preferences.getItem(KEY) || '[]'); }
                      catch { return []; } };
-const write = (rows) => {
-  try { localStorage.setItem(KEY, JSON.stringify(rows.slice(0, 50))); } catch { /* quota */ }
-};
-function remember(d) { write([d, ...read()]); renderMine(); }
-function forget(id) { write(read().filter((r) => r.id !== id)); renderMine(); }
+const write = (rows) => preferences.setItem(KEY, JSON.stringify(rows.slice(0, 50)));
+async function remember(d) { await write([d, ...read()]); renderMine(); }
+async function forget(id) { await write(read().filter((r) => r.id !== id)); renderMine(); }
 
 function renderMine() {
   const rows = read().filter((r) => r.expiresAt > Date.now());
-  write(rows);                                  // drop the expired ones as we go
+  if (rows.length !== read().length) write(rows); // drop expired entries
   $('mineSect').hidden = !rows.length;
   $('mine').innerHTML = rows.map((r) => `
     <div class="row">
@@ -393,7 +401,7 @@ $('mine').addEventListener('click', async (e) => {
     await fetch(`/api/file/${rec.id}?token=${encodeURIComponent(rec.deleteToken)}`,
                 { method: 'DELETE' });
   } catch { /* already gone */ }
-  forget(rec.id);
+  await forget(rec.id);
   ann('Deleted.');
 });
 

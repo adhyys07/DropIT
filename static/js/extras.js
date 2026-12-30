@@ -1,3 +1,4 @@
+import { preferences } from './preferences.js';
 import { MSG, send } from './protocol.js';
 
 const NAME_KEY = 'dropit.deviceName';
@@ -6,13 +7,13 @@ const NOUN = ['Falcon','Otter','Cedar','Comet','Harbor','Lantern','Meadow','Quar
 
 
 export function deviceName() {
-    let n = localStorage.getItem(NAME_KEY);
+    let n = preferences.getItem(NAME_KEY);
     if (!n) { n = guessPlatform() + ' ' + pick(ADJ) + '-' + pick(NOUN); setDeviceName(n); }
   return n;
 }
 export function setDeviceName(n) {
-    localStorage.setItem(NAME_KEY, String(n).slice(0, 40));
-    return localStorage.getItem(NAME_KEY);
+    preferences.setItem(NAME_KEY, String(n).slice(0, 40));
+    return preferences.getItem(NAME_KEY);
 }
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
