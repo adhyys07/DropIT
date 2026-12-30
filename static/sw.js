@@ -1,7 +1,7 @@
 /* DropIT service worker — caches the app shell only.
    Signalling (/socket.io/) and object URLs are never cached. */
 
-const VERSION = 'dropit-v2';
+const VERSION = 'dropit-v3';
 const SHELL = [
   '/',
   '/index.html',
@@ -13,6 +13,9 @@ const SHELL = [
   '/js/recv-engine.js',
   '/js/preview.js',
   '/js/history.js',
+  '/js/preferences.js',
+  '/js/app-component.js',
+  '/js/idb-store.js',
   '/js/extras.js',
   '/js/reconnect.js',
   '/js/uploader.js',
@@ -47,25 +50,32 @@ self.addEventListener('fetch', (event) => {
   // PWA share target: the OS POSTs files here. A static page cannot read a
   // POST body, so stash the files in a cache and redirect to a GET.
   if (req.method === 'POST' && new URL(req.url).pathname === '/sender.html') {
-    event.respondWith(Response.redirect('/sender.html?shared=1', 303));
-    event.waitUntil((async () => {
+    event.respondWith((async () => {
       try {
         const data = await req.formData();
         const files = data.getAll('files').filter((f) => f && f.name);
         const text = data.get('text') || data.get('title') || '';
-        const cache = await caches.open('dropit-share');
-        await cache.put('/__shared__', new Response(
-          JSON.stringify({ text, count: files.length }),
-          { headers: { 'Content-Type': 'application/json' } }));
-        for (let i = 0; i < files.length; i++) {
-          await cache.put(`/__shared__/${i}`, new Response(files[i], {
-            headers: {
-              'Content-Type': files[i].type || 'application/octet-stream',
-              'X-Name': encodeURIComponent(files[i].name),
-            },
-          }));
-        }
-      } catch { /* nothing usable was shared */ }
+        const db = await new Promise((resolve, reject) => {
+          const opening = indexedDB.open('dropit', 2);
+          opening.onupgradeneeded = () => {
+            for (const name of ['chunks', 'meta', 'preferences'])
+              if (!opening.result.objectStoreNames.contains(name))
+                opening.result.createObjectStore(name);
+          };
+          opening.onsuccess = () => resolve(opening.result);
+          opening.onerror = () => reject(opening.error);
+        });
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction('preferences', 'readwrite');
+          tx.objectStore('preferences').put({ text, files }, 'dropit.shared');
+          tx.oncomplete = resolve;
+          tx.onerror = tx.onabort = () => reject(tx.error);
+        });
+        db.close();
+        return Response.redirect('/sender.html?shared=1', 303);
+      } catch {
+        return new Response('Could not save shared files. Please open DropIT and select them again.', { status: 500 });
+      }
     })());
     return;
   }

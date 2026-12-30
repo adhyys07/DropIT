@@ -1,3 +1,4 @@
+import { preferences } from './preferences.js';
 const KEY = 'dropit.upload.';
 const fingerprint = (f) => `${KEY}${f.name}:${f.size}:${f.lastModified}`;
 
@@ -20,7 +21,7 @@ export class ResumableUpload {
     const s = resumed || await this._init();
     this.id = s.uploadId;
     this.partSize = s.partSize;
-    localStorage.setItem(fingerprint(this.file), this.id);
+    await preferences.setItem(fingerprint(this.file), this.id);
 
     const total = Math.ceil(this.file.size / this.partSize);
     const done = new Set(s.received || []);
@@ -43,7 +44,7 @@ export class ResumableUpload {
     const res = await fetch(`/api/upload/${this.id}/finish`, { method: 'POST' });
     const data = await res.json().catch(() => null);
     if (!res.ok) throw new Error((data && data.error) || `Finish failed (${res.status}).`);
-    localStorage.removeItem(fingerprint(this.file));
+    await preferences.removeItem(fingerprint(this.file));
     return data;
   }
 
@@ -59,11 +60,11 @@ export class ResumableUpload {
   }
 
   async _resume() {
-    const id = localStorage.getItem(fingerprint(this.file));
+    const id = preferences.getItem(fingerprint(this.file));
     if (!id) return null;
     try {
       const res = await fetch(`/api/upload/${id}`);
-      if (!res.ok) { localStorage.removeItem(fingerprint(this.file)); return null; }
+      if (!res.ok) { await preferences.removeItem(fingerprint(this.file)); return null; }
       const s = await res.json();
       return s.size === this.file.size ? s : null;
     } catch { return null; }

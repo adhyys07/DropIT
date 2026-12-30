@@ -1,7 +1,7 @@
 const DB = 'dropit';
 const STORE = 'chunks';
 const META = 'meta';
-const VERSION = 1;
+const VERSION = 2;
 
 function open() {
     return new Promise((res, rej) => {
@@ -10,6 +10,7 @@ function open() {
       const db = r.result;
       if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE);
       if (!db.objectStoreNames.contains(META)) db.createObjectStore(META);
+      if (!db.objectStoreNames.contains('preferences')) db.createObjectStore('preferences');
     };
     r.onsuccess = () => res(r.result);
     r.onerror = () => rej(r.error);

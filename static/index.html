@@ -75,19 +75,29 @@
 </div>
 
 <script type="module">
+import { initPreferences, preferences } from '/js/preferences.js';
+import { mountApp } from '/js/app-component.js';
+try {
+  await initPreferences();
+} catch (error) {
+  console.error('DropIT IndexedDB initialization failed', error);
+  document.body.textContent = 'DropIT could not open browser storage. Check that IndexedDB is enabled and reload.';
+  throw error;
+}
+const appRoot = mountApp();
 import { deviceName } from '/js/extras.js';
 import * as history from '/js/history.js';
 
-const $ = (id) => document.getElementById(id);
+const $ = (id) => appRoot.getElementById(id) || document.getElementById(id);
 
 function applyTheme(dark) {
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
   $('themeColor').setAttribute('content', dark ? '#020617' : '#F8FAFC');
   $('themeBtn').setAttribute('aria-label', dark ? 'Switch to light theme' : 'Switch to dark theme');
-  localStorage.setItem('dropit.theme', dark ? 'dark' : 'light');
+  preferences.setItem('dropit.theme', dark ? 'dark' : 'light');
 }
 (function () {
-  const saved = localStorage.getItem('dropit.theme');
+  const saved = preferences.getItem('dropit.theme');
   applyTheme(saved ? saved === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches);
 })();
 $('themeBtn').onclick = () => applyTheme(document.documentElement.dataset.theme !== 'dark');

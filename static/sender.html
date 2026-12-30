@@ -333,6 +333,16 @@
 <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/simple-peer@9.11.1/simplepeer.min.js"></script>
 <script type="module">
+import { initPreferences, preferences, takeShared } from '/js/preferences.js';
+import { mountApp } from '/js/app-component.js';
+try {
+  await initPreferences();
+} catch (error) {
+  console.error('DropIT IndexedDB initialization failed', error);
+  document.body.textContent = 'DropIT could not open browser storage. Check that IndexedDB is enabled and reload.';
+  throw error;
+}
+const appRoot = mountApp();
 import { SendEngine } from '/js/send-engine.js';
 import { MSG, send, fmtBytes } from '/js/protocol.js';
 import {
@@ -357,7 +367,7 @@ if (!window.isSecureContext && !['localhost', '127.0.0.1', '::1'].includes(locat
   throw new Error('insecure context');
 }
 
-const $ = (id) => document.getElementById(id);
+const $ = (id) => appRoot.getElementById(id) || document.getElementById(id);
 const ann = (m) => { $('ann').textContent = m; };
 const esc = (s) => String(s).replace(/[&<>"']/g,
   (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
@@ -382,17 +392,17 @@ function applyTheme(mode) {
   $('themeBtn').setAttribute('aria-label',
     `${THEME_LABEL[mode]}. Activate to change.`);
   $('themeBtn').dataset.mode = mode;
-  localStorage.setItem('dropit.theme', mode);
+  preferences.setItem('dropit.theme', mode);
 }
 (function () {
-  const saved = localStorage.getItem('dropit.theme');
+  const saved = preferences.getItem('dropit.theme');
   applyTheme(THEMES.includes(saved) ? saved : 'system');
 })();
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
-  if ((localStorage.getItem('dropit.theme') || 'system') === 'system') applyTheme('system');
+  if ((preferences.getItem('dropit.theme') || 'system') === 'system') applyTheme('system');
 });
 $('themeBtn').onclick = () => {
-  const cur = localStorage.getItem('dropit.theme') || 'system';
+  const cur = preferences.getItem('dropit.theme') || 'system';
   applyTheme(THEMES[(THEMES.indexOf(cur) + 1) % THEMES.length]);
 };
 
@@ -425,7 +435,7 @@ function go(n) {
   step = Math.max(1, Math.min(3, n));
   [1, 2, 3].forEach((i) => $('p' + i).classList.toggle('on', i === step));
   $('stepOf').textContent = `Step ${step} of 3`;
-  [...document.querySelectorAll('.track i')].forEach((el, i) => el.classList.toggle('on', i < step));
+  [...appRoot.querySelectorAll('.track i')].forEach((el, i) => el.classList.toggle('on', i < step));
   $('backBtn').disabled = step === 1 || running;
   syncCta();
   ann(`Step ${step} of 3.`);
@@ -1050,23 +1060,11 @@ setInterval(async () => {
 (async function pickUpShared() {
   if (!new URLSearchParams(location.search).has('shared')) return;
   try {
-    const cache = await caches.open('dropit-share');
-    const meta = await cache.match('/__shared__');
-    if (!meta) return;
-    const { count, text } = await meta.json();
-    const picked = [];
-    for (let i = 0; i < count; i++) {
-      const res = await cache.match(`/__shared__/${i}`);
-      if (!res) continue;
-      const name = decodeURIComponent(res.headers.get('X-Name') || `shared-${i}`);
-      const f = new File([await res.blob()], name,
-                         { type: res.headers.get('Content-Type') || '' });
-      try { f.relativePath = name; } catch {}
-      picked.push(f);
-    }
+    const shared = await takeShared();
+    if (!shared) return;
+    const { files: picked, text } = shared;
     if (picked.length) addFiles(picked);
     if (text) { $('clipText').value = text; $('sendClipBtn').disabled = false; }
-    await caches.delete('dropit-share');
     window.history.replaceState(null, '', '/sender.html');
   } catch { /* nothing shared */ }
 })();
